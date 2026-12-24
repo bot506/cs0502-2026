@@ -56,6 +56,9 @@ tr.rec2 { background: #e6f3f3; }
 .detail { color: #37516b; font-size: .9rem; }
 .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 6px 0 0; font-size: .87rem; color: #37516b; }
 .sw { display: inline-block; width: 22px; height: 6px; border-radius: 3px; vertical-align: middle; margin-right: 6px; }
+.cv-wrap { position: relative; }
+.tip { position: absolute; z-index: 5; pointer-events: none; background: #173451; color: #fff; padding: 6px 9px; border-radius: 6px; font-size: .8rem; line-height: 1.5; white-space: nowrap; transform: translate(-50%, -100%); box-shadow: 0 2px 8px rgba(16,42,82,.25); }
+.cases.second { margin-top: -6px; }
 canvas { display: block; width: 100%; aspect-ratio: 4 / 3; background: #f8fafc; border: 1px solid #dbe5f0; border-radius: 8px; }
 details { margin-top: 12px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; background: white; }
 summary { cursor: pointer; font-weight: 600; }
@@ -80,11 +83,19 @@ a { color: #175a91; }
     <button type="button" class="case-btn" data-case="C4">C4 上院</button>
     <button type="button" class="case-btn" data-case="C5">C5 预留</button>
   </div>
+  <div class="cases second" role="group" aria-label="选择时段">
+    <span class="case-hint">时段：</span>
+    <button type="button" class="period-btn" data-period="plain">平峰</button>
+    <button type="button" class="period-btn" data-period="high" aria-pressed="true">午高峰</button>
+  </div>
 
   <div class="layout">
     <section>
       <h2 id="map-title">路网与两条候选路线（C3 东16宿舍 → 东上院）</h2>
-      <canvas id="map" role="img" aria-label="所选案例的两条候选路线示意图"></canvas>
+      <div class="cv-wrap">
+        <canvas id="map" role="img" aria-label="所选案例的两条候选路线示意图"></canvas>
+        <div class="tip" id="tip" hidden></div>
+      </div>
       <p class="legend">
         <span id="leg1"><i class="sw" style="background:#A62038"></i>路线 1 · 388 m（经学森路）</span>
         <span id="leg2"><i class="sw" style="background:#007B80"></i>路线 2 · 442 m（经东区大转盘）</span>
@@ -95,6 +106,20 @@ a { color: #175a91; }
 
     <section>
       <h2 id="panel-title">拖动短路线拥堵系数 k</h2>
+
+      <div id="plain-box" hidden>
+        <p class="verdict" id="plain-verdict"></p>
+        <table class="routes">
+          <thead>
+            <tr><th>路线</th><th>长度</th><th>平峰实测</th><th>午高峰实测</th></tr>
+          </thead>
+          <tbody>
+            <tr class="rec1"><th><span class="tag t1">路线 1</span> <span id="pl-r1-via"></span></th><td id="pl-r1-dist"></td><td id="pl-r1-plain"></td><td id="pl-r1-high"></td></tr>
+            <tr><th><span class="tag t2">路线 2</span> <span id="pl-r2-via"></span></th><td id="pl-r2-dist"></td><td id="pl-r2-plain"></td><td id="pl-r2-high"></td></tr>
+          </tbody>
+        </table>
+        <p class="detail" id="plain-note"></p>
+      </div>
 
       <div id="pair-box">
         <div class="controls" id="presets" role="group" aria-label="预设 k"></div>
@@ -258,7 +283,7 @@ const CASES = {
     leg1: '路线 1 · 388 m（经学森路）',
     leg2: '路线 2 · 442 m（经东区大转盘）',
     leg3: '共用段 N10–N3（70 m）',
-    mapNote: '每条边旁标注“距离（米）· 午高峰拥堵系数 k”（k = 该段午高峰实测 ÷ 平峰实测）。节点：N2 东16宿舍（起点）、N9 光斗路×学森路、N8 思源南路×学森路、N10 思源南路×东12侧、N12 东区大转盘东侧、N3 东上院（终点）。颜色变淡的路线表示当前 k 下不是较快的那条。',
+    mapNote: '每条边旁标注“距离（米）· 午高峰拥堵系数 k”（k = 该段午高峰实测 ÷ 平峰实测）。节点：N2 东16宿舍（起点）、N9 光斗路×学森路、N8 思源南路×学森路、N10 思源南路×东12侧、N12 东区大转盘东侧、N3 东上院（终点）。颜色变淡的路线表示当前 k 下不是较快的那条。把鼠标移到某条边上（或点一下），可看该段的距离、平峰、午高峰与 k。',
     r1: { via: '经学森路', dist: 388, plain: 356.5, high: 474 },
     r2: { via: '经东区大转盘', dist: 442, plain: 412, high: 458 },
     wave: 2.5,
@@ -273,12 +298,12 @@ const CASES = {
       N3:  { x: 0.90, y: 0.85, tag: 'end' }
     },
     edges: [
-      { a: 'N2',  b: 'N9',  r: 1 },
-      { a: 'N9',  b: 'N8',  r: 1 },
-      { a: 'N8',  b: 'N10', r: 1 },
-      { a: 'N10', b: 'N3',  r: 0 },
-      { a: 'N2',  b: 'N12', r: 2 },
-      { a: 'N12', b: 'N10', r: 2 }
+      { a: 'N2',  b: 'N9',  r: 1, info: { name: 'N2–N9', dist: 92, plain: 74, high: 79, k: 1.07 } },
+      { a: 'N9',  b: 'N8',  r: 1, info: { name: 'N9–N8（学森路）', dist: 158, plain: 163, high: 264, k: 1.62 } },
+      { a: 'N8',  b: 'N10', r: 1, info: { name: 'N8–N10', dist: 68, plain: 59, high: 64, k: 1.08 } },
+      { a: 'N10', b: 'N3',  r: 0, info: { name: 'N10–N3（共用）', dist: 70, plain: 60, high: 67, k: 1.12 } },
+      { a: 'N2',  b: 'N12', r: 2, info: { name: 'N2–N12', dist: 99, plain: 92, high: 102, k: 1.11 } },
+      { a: 'N12', b: 'N10', r: 2, info: { name: 'N12–N10', dist: 273, plain: 265, high: 289, k: 1.10 } }
     ],
     labels: [
       { text: '92 m · k 1.07',  x: 0.470, y: 0.062, kind: 'r1' },
@@ -370,6 +395,11 @@ const cv = document.getElementById('map');
 const $ = id => document.getElementById(id);
 const slider = $('k');
 let cur = 'C3';
+let period = 'high';
+let hover = null;
+
+function mapX(u) { return 10 + u * (cv.clientWidth - 20); }
+function mapY(v) { return 10 + v * (cv.clientHeight - 20); }
 
 function roundRect(ctx, x, y, w, h, r) {
   ctx.beginPath();
@@ -407,9 +437,8 @@ function draw(fast, c) {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, W, H);
 
-  const pad = 10;
-  const X = u => pad + u * (W - 2 * pad);
-  const Y = v => pad + v * (H - 2 * pad);
+  const X = mapX;
+  const Y = mapY;
 
   const nodes = c.nodes;
   const edges = c.edges;
@@ -438,7 +467,7 @@ function draw(fast, c) {
     const lit = (e.r === 0) || (fast === 0) || (e.r === fast);
     trace(e);
     ctx.strokeStyle = lit ? COLORS.on[e.r] : COLORS.off[e.r];
-    ctx.lineWidth = lit ? 6.5 : 5;
+    ctx.lineWidth = (e === hover) ? 9.5 : (lit ? 6.5 : 5);
     ctx.stroke();
   }
 
@@ -512,7 +541,7 @@ function compute(c, k) {
 
 function render() {
   const c = CASES[cur];
-  if (!c.hasPair) {
+  if (period === 'plain' || !c.hasPair) {
     draw(1, c);
     return;
   }
@@ -562,10 +591,6 @@ function selectCase(id) {
     l3.hidden = true;
   }
   $('map-note').textContent = c.mapNote;
-  $('panel-title').textContent = c.panelTitle || '拖动短路线拥堵系数 k';
-  $('pair-box').hidden = !c.hasPair;
-  $('nopair').hidden = c.hasPair;
-
   if (c.hasPair) {
     const kHat = c.r1.high / c.r1.plain;
     const kStar = c.r2.high / c.r1.plain;
@@ -597,12 +622,103 @@ function selectCase(id) {
   } else {
     $('k-out').textContent = '—';
   }
+  syncPeriod();
+}
+
+function fillPlainBox(c) {
+  $('plain-verdict').innerHTML = '平峰（k = 1）：按距离（方案 A）与按预计用时（方案 B）选出同一条路——更短的 <span class="tag t1">路线 1</span>。两方案同路，按距离走即可。';
+  $('pl-r1-via').textContent = c.r1.via;
+  $('pl-r2-via').textContent = c.r2.via;
+  $('pl-r1-dist').textContent = c.r1.dist + ' m';
+  $('pl-r2-dist').textContent = c.r2.dist + ' m';
+  $('pl-r1-plain').textContent = (c.r1.plain != null) ? c.r1.plain + ' s' : '—';
+  $('pl-r2-plain').textContent = (c.r2.plain != null) ? c.r2.plain + ' s' : '—';
+  $('pl-r1-high').textContent = c.r1.high + ' s';
+  $('pl-r2-high').textContent = c.r2.high + ' s';
+  if (c.r2.plain != null) {
+    $('plain-note').textContent = '平峰实测：路线 1 = ' + c.r1.plain + ' 秒，路线 2 = ' + c.r2.plain + ' 秒 → 路线 1 快 ' + (c.r2.plain - c.r1.plain).toFixed(1) + ' 秒。切到「午高峰」可看翻转阈值与 k 滑块。';
+  } else {
+    $('plain-note').textContent = 'C5 平峰只测得路线 1（正门）= ' + c.r1.plain + ' 秒；路线 2（侧门）未测。按距离的方案 A 仍选较短的路线 1。';
+  }
+}
+
+function syncPeriod() {
+  const c = CASES[cur];
+  const plain = period === 'plain';
+  $('pair-box').hidden = plain || !c.hasPair;
+  $('nopair').hidden = plain || c.hasPair;
+  $('plain-box').hidden = !plain;
+  $('panel-title').textContent = plain ? '平峰：两方案同路' : (c.panelTitle || '拖动短路线拥堵系数 k');
+  if (plain) fillPlainBox(c);
+  hover = null;
+  $('tip').hidden = true;
   render();
+}
+
+function distToSeg(px, py, x1, y1, x2, y2) {
+  const dx = x2 - x1, dy = y2 - y1;
+  const l2 = dx * dx + dy * dy;
+  let t = l2 ? ((px - x1) * dx + (py - y1) * dy) / l2 : 0;
+  t = Math.max(0, Math.min(1, t));
+  return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+}
+
+function hitEdge(px, py) {
+  const c = CASES[cur];
+  let best = null, bestD = 11;
+  for (const e of (c.edges || [])) {
+    if (!e.info) continue;
+    const A = c.nodes[e.a], B = c.nodes[e.b];
+    const d = distToSeg(px, py, mapX(A.x), mapY(A.y), mapX(B.x), mapY(B.y));
+    if (d < bestD) { bestD = d; best = e; }
+  }
+  return best;
+}
+
+function showTip(e, px, py) {
+  const tip = $('tip');
+  const f = e.info;
+  tip.innerHTML = '<b>' + f.name + '</b><br>距离 ' + f.dist + ' m · 平峰 ' + f.plain + ' s<br>午高峰 ' + f.high + ' s · k ' + f.k.toFixed(2);
+  tip.hidden = false;
+  const w = tip.offsetWidth || 150, h = tip.offsetHeight || 54;
+  const x = Math.max(w / 2 + 2, Math.min(cv.clientWidth - w / 2 - 2, px));
+  const y = Math.max(h + 2, Math.min(cv.clientHeight - 2, py - 6));
+  tip.style.left = x + 'px';
+  tip.style.top = y + 'px';
 }
 
 document.querySelectorAll('.case-btn').forEach(function (b) {
   b.addEventListener('click', function () { selectCase(b.dataset.case); });
 });
+document.querySelectorAll('.period-btn').forEach(function (b) {
+  b.addEventListener('click', function () {
+    period = b.dataset.period;
+    document.querySelectorAll('.period-btn').forEach(function (x) {
+      x.setAttribute('aria-pressed', String(x.dataset.period === period));
+    });
+    syncPeriod();
+  });
+});
+
+cv.addEventListener('mousemove', function (ev) {
+  const r = cv.getBoundingClientRect();
+  const px = ev.clientX - r.left, py = ev.clientY - r.top;
+  const e = hitEdge(px, py);
+  cv.style.cursor = e ? 'pointer' : 'default';
+  if (e !== hover) { hover = e; render(); }
+  if (e) showTip(e, px, py); else $('tip').hidden = true;
+});
+cv.addEventListener('mouseleave', function () {
+  if (hover) { hover = null; render(); }
+  $('tip').hidden = true;
+});
+cv.addEventListener('click', function (ev) {
+  const r = cv.getBoundingClientRect();
+  const px = ev.clientX - r.left, py = ev.clientY - r.top;
+  const e = hitEdge(px, py);
+  if (e) { hover = e; render(); showTip(e, px, py); }
+});
+
 $('presets').addEventListener('click', function (e) {
   const b = e.target.closest('button[data-k]');
   if (!b) return;
@@ -611,12 +727,19 @@ $('presets').addEventListener('click', function (e) {
 });
 slider.addEventListener('input', render);
 
-let initCase = 'C3', initK = null;
+let initCase = 'C3', initK = null, initPeriod = 'high';
 try {
   const q = new URLSearchParams(location.search);
   if (q.get('case') && CASES[q.get('case').toUpperCase()]) initCase = q.get('case').toUpperCase();
+  if (q.get('period') === 'plain') initPeriod = 'plain';
   if (q.has('k')) initK = Number(q.get('k'));
 } catch (e) {}
+if (initPeriod === 'plain') {
+  period = 'plain';
+  document.querySelectorAll('.period-btn').forEach(function (x) {
+    x.setAttribute('aria-pressed', String(x.dataset.period === 'plain'));
+  });
+}
 selectCase(initCase);
 if (initK !== null && isFinite(initK) && CASES[cur].hasPair) {
   const c = CASES[cur];
@@ -627,7 +750,7 @@ if (initK !== null && isFinite(initK) && CASES[cur].hasPair) {
 if (window.ResizeObserver) {
   new ResizeObserver(function () {
     const c = CASES[cur];
-    if (!c.hasPair) { draw(1, c); return; }
+    if (period === 'plain' || !c.hasPair) { draw(1, c); return; }
     const r = compute(c, Number(slider.value));
     draw(r.fast, c);
   }).observe(cv);
