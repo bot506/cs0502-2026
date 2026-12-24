@@ -1,0 +1,376 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>最短路一定最快吗？ | CS0502 · 第16组</title>
+<meta name="description" content="校园步行选路交互演示：拖动拥堵系数 k，看“最短路”什么时候不再是最快路。">
+<style>
+:root {
+  color-scheme: light;
+  --ink: #102a52;
+  --muted: #5b6b7d;
+  --line: #cbd8e7;
+  --maroon: #A62038;
+  --teal: #007B80;
+  --navy: #173451;
+  background: #f4f7fb;
+  color: var(--ink);
+  font: 16px/1.55 system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+main { max-width: 1120px; margin: auto; padding: 24px clamp(12px, 4vw, 44px) 40px; }
+.kicker { margin: 0 0 2px; color: var(--muted); font-size: .9rem; letter-spacing: .02em; }
+h1 { margin: 0; font-size: clamp(25px, 4vw, 39px); }
+h2 { font-size: 1.13rem; margin: 0 0 8px; }
+p { margin: 8px 0 14px; }
+.question { border-left: 4px solid var(--maroon); padding: 8px 12px; background: #f6e9ec; }
+.layout { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+section { min-width: 0; padding: 16px; border: 1px solid var(--line); border-radius: 10px; background: white; }
+.controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 10px; }
+button { font: inherit; font-size: .92rem; min-height: 40px; border: 1px solid #8aa6c3; background: white; color: inherit; border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+button[aria-pressed="true"] { background: var(--maroon); border-color: var(--maroon); color: white; }
+.sliders { display: grid; gap: 8px; margin: 6px 0 10px; }
+.sliders label { display: grid; grid-template-columns: minmax(0, 1fr) 56px; column-gap: 8px; align-items: center; font-weight: 600; }
+input[type="range"] { grid-column: 1 / -1; width: 100%; min-height: 30px; margin: 0; accent-color: var(--maroon); }
+output { justify-self: end; font-variant-numeric: tabular-nums; }
+.verdict { margin: 6px 0 8px; padding: 8px 10px; border-radius: 8px; background: #f2f6fb; border: 1px solid #d7e3f0; font-size: .95rem; }
+.tag { display: inline-block; padding: 0 6px; border-radius: 4px; font-weight: 600; white-space: nowrap; }
+.tag.t1 { background: #f7e3e7; color: var(--maroon); }
+.tag.t2 { background: #dff0f0; color: var(--teal); }
+table { width: 100%; text-align: center; border-collapse: collapse; font-size: .88rem; }
+th, td { border-bottom: 1px solid #dce4ec; padding: 5px 3px; }
+th { color: #37516b; font-weight: 600; }
+tbody th { text-align: left; font-weight: 500; }
+.routes { table-layout: fixed; }
+.routes th:nth-child(1), .routes td:nth-child(1) { width: 38%; }
+.routes th:nth-child(2), .routes td:nth-child(2) { width: 12%; }
+.routes th:nth-child(3), .routes td:nth-child(3) { width: 21%; }
+.routes th:nth-child(4), .routes td:nth-child(4) { width: 29%; }
+.routes td, .routes th { white-space: nowrap; padding-left: 2px; padding-right: 2px; }
+tr.rec1 { background: #f9ecee; }
+tr.rec2 { background: #e6f3f3; }
+.detail { color: #37516b; font-size: .9rem; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 6px 0 0; font-size: .87rem; color: #37516b; }
+.sw { display: inline-block; width: 22px; height: 6px; border-radius: 3px; vertical-align: middle; margin-right: 6px; }
+canvas { display: block; width: 100%; aspect-ratio: 4 / 3; background: #f8fafc; border: 1px solid #dbe5f0; border-radius: 8px; }
+details { margin-top: 12px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; background: white; }
+summary { cursor: pointer; font-weight: 600; }
+details table { margin-top: 8px; }
+.small { font-size: .9rem; color: #37516b; }
+footer { margin-top: 18px; color: var(--muted); font-size: .9rem; }
+a { color: #175a91; }
+@media (max-width: 760px) { .layout { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <p class="kicker">CS0502 · 2026 秋季 · 第 16 组 · 方向二：校园导航遇到现实约束</p>
+  <h1>最短路一定最快吗？</h1>
+  <p class="question">午高峰从东16宿舍（N2）到东上院（N3）：按“距离最短”选路，还是按“预计用时最短”选路？拖动下面的拥堵系数 k，看两条候选路线的预计用时和推荐结果何时翻转。</p>
+
+  <div class="layout">
+    <section>
+      <h2>路网与两条候选路线（C3 东16宿舍 → 东上院）</h2>
+      <canvas id="map" role="img" aria-label="C3 东16宿舍到东上院的两条候选路线示意图"></canvas>
+      <p class="legend">
+        <span><i class="sw" style="background:#A62038"></i>路线 1 · 388 m（经学森路）</span>
+        <span><i class="sw" style="background:#007B80"></i>路线 2 · 442 m（经东区大转盘）</span>
+        <span><i class="sw" style="background:#32475c"></i>共用段 N10–N3（70 m）</span>
+      </p>
+      <p class="detail">每条边旁标注“距离（米）· 午高峰拥堵系数 k”（k = 该段午高峰实测 ÷ 平峰实测）。节点：N2 东16宿舍（起点）、N9 光斗路×学森路、N8 思源南路×学森路、N10 思源南路×东12侧、N12 东区大转盘东侧、N3 东上院（终点）。颜色变淡的路线表示当前 k 下不是较快的那条。</p>
+    </section>
+
+    <section>
+      <h2>拖动短路线拥堵系数 k</h2>
+      <div class="controls">
+        <button type="button" data-k="1.330" aria-pressed="true">实测 1.330</button>
+        <button type="button" data-k="1.285">临界 1.285</button>
+        <button type="button" data-k="1.200">缓解 1.200</button>
+        <button type="button" data-k="1.000">不堵 1.000</button>
+      </div>
+      <div class="sliders">
+        <label for="k">路线 1 的拥堵系数 k<input id="k" type="range" min="1" max="1.6" step="0.005" value="1.330"><output id="k-out" for="k">1.330</output></label>
+      </div>
+      <p class="verdict" id="verdict" aria-live="polite"></p>
+      <table class="routes">
+        <thead>
+          <tr><th>路线</th><th>长度</th><th>午高峰实测</th><th>当前 k 下预计</th></tr>
+        </thead>
+        <tbody>
+          <tr id="r1"><th><span class="tag t1">路线 1</span> 经学森路</th><td>388 m</td><td>474 s</td><td id="p1"></td></tr>
+          <tr id="r2"><th><span class="tag t2">路线 2</span> 经东区大转盘</th><td>442 m</td><td>458 s</td><td id="p2">458.0 s（固定）</td></tr>
+        </tbody>
+      </table>
+      <p class="detail">路线 1 预计用时 = 356.5 × k（假设短路线各段 k 同比例变化）；路线 2 固定为实测 458 秒。翻转阈值 k* = 458 ÷ 356.5 ≈ 1.285：k 高于它，绕行更快；低于它，短路线更快。<b>按距离的方案 A 始终选路线 1</b>（388 m &lt; 442 m）。</p>
+      <p class="detail" id="hint"></p>
+    </section>
+  </div>
+
+  <h2 style="margin-top:22px">为什么多走 54 米反而更快？</h2>
+  <p>午高峰，学森路上 N8–N9 这一段（思源南路×学森路 ↔ 光斗路×学森路）从平峰的 163 秒涨到 264 秒，k = 1.62，是 C3 沿线最堵的一段。路线 1 必经它；路线 2 从 N2 经东区大转盘东侧（N12）绕过去，避开该段，只在 N10–N3 与路线 1 共用 70 米。所以路线 2 多走 54 米，午高峰实测反而快 16 秒（458 秒 vs 474 秒）。</p>
+
+  <h2>判定：优势要超过波动才算数</h2>
+  <p>实测短路线拥堵系数 k̂ = 474 ÷ 356.5 ≈ 1.330。固定路线 2 的 458 秒，令 356.5 × k = 458，得翻转阈值 k* ≈ 1.285：k 高过它，绕行更快；跌破它，短路线更快。实测 k̂ 距 k* 的余量（稳健裕度）M = (474 − 458) ÷ 474 ≈ 3.4%，大于该路线三次高峰计时的测量波动 2.5%，所以 C3 判“稳健”。同样算法下，C1 的 8 秒差（2.3% &lt; 波动 2.6%）、C4 的 9 秒差（0.6% &lt; 2.4%）都落在波动内，只能记“敏感”，不能下结论。</p>
+
+  <details>
+    <summary>四组实测一览（午高峰中位数，秒）</summary>
+    <table>
+      <thead>
+        <tr><th>案例（起 → 终）</th><th>路线 1（较短）</th><th>路线 2（较长）</th><th>午高峰谁快</th><th>判定</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>C1 东12宿舍 → 东下院</td><td>252 m · 387 s</td><td>400 m · 379 s</td><td>路线 2 快 8 s</td><td>敏感</td></tr>
+        <tr><td>C2 东中院 → 二餐</td><td>120 m · 206 s（侧门）</td><td>190 m · 300 s（正门）</td><td>路线 1 快 94 s</td><td>无差异</td></tr>
+        <tr><td>C3 东16宿舍 → 东上院</td><td>388 m · 474 s</td><td>442 m · 458 s</td><td>路线 2 快 16 s</td><td>稳健</td></tr>
+        <tr><td>C4 东12宿舍 → 上院</td><td>884 m · 910 s</td><td>903 m · 901 s</td><td>路线 2 快 9 s</td><td>敏感</td></tr>
+      </tbody>
+    </table>
+    <p class="small">平峰时四组都是路线 1（较短）更快——两套权重选出同一条路。C2 二餐正门 k = 2.48 为全网最高，较近的侧门两个时段都更快。</p>
+  </details>
+
+  <details>
+    <summary>C3 六条边的实测数据</summary>
+    <table>
+      <thead>
+        <tr><th>边</th><th>所属</th><th>距离 (m)</th><th>午高峰实测 (s)</th><th>k</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>N2–N9</td><td>路线 1</td><td>92</td><td>79</td><td>1.07</td></tr>
+        <tr><td>N9–N8（学森路）</td><td>路线 1</td><td>158</td><td>264</td><td>1.62</td></tr>
+        <tr><td>N8–N10</td><td>路线 1</td><td>68</td><td>64</td><td>1.08</td></tr>
+        <tr><td>N10–N3</td><td>共用</td><td>70</td><td>67</td><td>1.12</td></tr>
+        <tr><td>N2–N12</td><td>路线 2</td><td>99</td><td>102</td><td>1.11</td></tr>
+        <tr><td>N12–N10</td><td>路线 2</td><td>273</td><td>289</td><td>1.10</td></tr>
+      </tbody>
+    </table>
+    <p class="small">沿路线求和：路线 1 = 79 + 264 + 64 + 67 = 474 秒；路线 2 = 102 + 289 + 67 = 458 秒，与路线实测中位数一致。</p>
+  </details>
+
+  <details>
+    <summary>模型与判定口径</summary>
+    <p>路网 G = (V, E)：12 个节点、15 条边（本页只画 C3 用到的 6 个节点、6 条边）。两套权重：<br>
+    · 距离权重 w<sub>d</sub>(e) = 路段长度 L（米）；<br>
+    · 时间权重 w<sub>t</sub>(e) = L ÷ v<sub>base</sub> × k(e)，v<sub>base</sub> = 1.11 m/s（平峰畅通路段实测中位）；平峰 k = 1，午高峰 k(e) = 该段午高峰实测 ÷ 平峰实测。</p>
+    <p>方案 A：在 w<sub>d</sub> 上跑 Dijkstra，选总距离最短路线；方案 B：在 w<sub>t</sub> 上跑 Dijkstra，选预计用时最短路线。两种方案共用同一套 Dijkstra 算法，只换边权（控制变量）。</p>
+    <p>翻转阈值 k* = t<sub>B</sub> ÷ t<sub>A0</sub>（t<sub>B</sub> 为绕行路线午高峰，t<sub>A0</sub> 为短路线平峰）；稳健裕度 M = (k̂ − k*) ÷ k̂；测量波动 = (max − min) ÷ 中位数。M ≥ 波动判“稳健”，否则记“敏感”、不下结论。</p>
+  </details>
+
+  <p class="small" style="margin-top:14px"><b>局限</b>：仅考虑室外步行、工作日晴天，基础步速取 1.11 m/s；忽略天气、个体差异、楼内走廊与排队。每路线每时段 3 次交替计时取中位数；C3 路线 1 平峰剔除 1 次异常值（147 秒）后余 2 次取中位 356.5 秒。“缓解 1.200”“不堵 1.000”为演示假设，不是实测。</p>
+
+  <footer>第 16 组 · 2026 秋季《计算机科学导论》方向二项目 · 数据为 2026-12 校园现场实测；路网与距离来自上海交通大学校园电子地图（map.sjtu.edu.cn）。</footer>
+</main>
+
+<script>
+const DATA = { t1Plain: 356.5, t1High: 474, t2High: 458, t2Plain: 412, l1: 388, l2: 442 };
+const K_STAR = DATA.t2High / DATA.t1Plain;
+const K_HAT = DATA.t1High / DATA.t1Plain;
+
+const NODES = {
+  N2:  { x: 0.36, y: 0.16, tag: 'start' },
+  N9:  { x: 0.58, y: 0.13, tag: 'way' },
+  N8:  { x: 0.58, y: 0.50, tag: 'way' },
+  N10: { x: 0.75, y: 0.61, tag: 'way' },
+  N12: { x: 0.26, y: 0.60, tag: 'way' },
+  N3:  { x: 0.90, y: 0.85, tag: 'end' }
+};
+
+const EDGES = [
+  { a: 'N2',  b: 'N9',  len: 92,  k: 1.07, route: 1, lx: 0.470, ly: 0.062 },
+  { a: 'N9',  b: 'N8',  len: 158, k: 1.62, route: 1, lx: 0.642, ly: 0.315 },
+  { a: 'N8',  b: 'N10', len: 68,  k: 1.08, route: 1, lx: 0.722, ly: 0.480 },
+  { a: 'N10', b: 'N3',  len: 70,  k: 1.12, route: 0, lx: 0.890, ly: 0.720 },
+  { a: 'N2',  b: 'N12', len: 99,  k: 1.11, route: 2, lx: 0.225, ly: 0.375 },
+  { a: 'N12', b: 'N10', len: 273, k: 1.10, route: 2, lx: 0.520, ly: 0.710 }
+];
+
+const COLORS = {
+  on:  { 1: '#A62038', 2: '#007B80', 0: '#32475c' },
+  off: { 1: 'rgba(166,32,56,.20)', 2: 'rgba(0,123,128,.18)', 0: '#32475c' },
+  cap: { start: '#2e7d32', end: '#c62828' }
+};
+
+const cv = document.getElementById('map');
+const $ = id => document.getElementById(id);
+const slider = $('k');
+
+function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+function labelPill(ctx, text, x, y, color) {
+  ctx.font = '600 12px system-ui, "Microsoft YaHei", sans-serif';
+  const w = ctx.measureText(text).width + 14;
+  const h = 20;
+  roundRect(ctx, x - w / 2, y - h / 2, w, h, 6);
+  ctx.fillStyle = 'rgba(255,255,255,.93)';
+  ctx.fill();
+  ctx.strokeStyle = '#cfdbe8';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.fillStyle = color;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, x, y + 1);
+}
+
+function draw(k, fast) {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const W = cv.clientWidth, H = cv.clientHeight;
+  if (!W || !H) return;
+  cv.width = Math.round(W * dpr);
+  cv.height = Math.round(H * dpr);
+  const ctx = cv.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+
+  const pad = 10;
+  const X = u => pad + u * (W - 2 * pad);
+  const Y = v => pad + v * (H - 2 * pad);
+
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  // white halo under all edges
+  for (const e of EDGES) {
+    const A = NODES[e.a], B = NODES[e.b];
+    ctx.beginPath();
+    ctx.moveTo(X(A.x), Y(A.y));
+    ctx.lineTo(X(B.x), Y(B.y));
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 13;
+    ctx.stroke();
+  }
+
+  // route lines: recommended route stays strong, the other fades
+  for (const e of EDGES) {
+    const A = NODES[e.a], B = NODES[e.b];
+    const lit = (e.route === 0) || (fast === 0) || (e.route === fast);
+    ctx.beginPath();
+    ctx.moveTo(X(A.x), Y(A.y));
+    ctx.lineTo(X(B.x), Y(B.y));
+    ctx.strokeStyle = lit ? COLORS.on[e.route] : COLORS.off[e.route];
+    ctx.lineWidth = lit ? 6.5 : 5;
+    ctx.stroke();
+  }
+
+  // edge labels
+  for (const e of EDGES) {
+    const text = e.len + ' m · k ' + e.k.toFixed(2);
+    const col = e.k >= 1.5 ? '#b45119'
+      : e.route === 1 ? '#8f1b30'
+      : e.route === 2 ? '#00686c' : '#2b3d50';
+    labelPill(ctx, text, X(e.lx), Y(e.ly), col);
+  }
+
+  // nodes
+  for (const id of Object.keys(NODES)) {
+    const n = NODES[id];
+    const cx = X(n.x), cy = Y(n.y);
+    ctx.beginPath();
+    ctx.arc(cx, cy, 17, 0, Math.PI * 2);
+    ctx.fillStyle = '#ffffff';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(cx, cy, 13.5, 0, Math.PI * 2);
+    if (n.tag === 'way') {
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+      ctx.strokeStyle = '#274c73';
+      ctx.lineWidth = 2.2;
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = COLORS.cap[n.tag];
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+    ctx.fillStyle = n.tag === 'way' ? '#102a52' : '#ffffff';
+    ctx.font = '700 12px system-ui, "Microsoft YaHei", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(id, cx, cy + 0.5);
+  }
+
+  // 起点 / 终点 captions
+  ctx.font = '600 11px system-ui, "Microsoft YaHei", sans-serif';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = COLORS.cap.start;
+  ctx.textAlign = 'right';
+  ctx.fillText('起点', X(NODES.N2.x) - 26, Y(NODES.N2.y));
+  ctx.fillStyle = COLORS.cap.end;
+  ctx.textAlign = 'left';
+  ctx.fillText('终点', X(NODES.N3.x) + 26, Y(NODES.N3.y));
+}
+
+function compute(k) {
+  const t1 = DATA.t1Plain * k;
+  const t2 = DATA.t2High;
+  const diff = t2 - t1;
+  let fast = 0;
+  if (Math.abs(diff) >= 0.75) fast = diff > 0 ? 1 : 2;
+  return { t1: t1, t2: t2, diff: diff, fast: fast };
+}
+
+function render() {
+  const k = Number(slider.value);
+  $('k-out').textContent = k.toFixed(3);
+  document.querySelectorAll('button[data-k]').forEach(function (b) {
+    b.setAttribute('aria-pressed', String(Math.abs(Number(b.dataset.k) - k) < 0.0006));
+  });
+  const r = compute(k);
+  $('p1').textContent = r.t1.toFixed(1) + ' s';
+  $('p2').textContent = '458.0 s（固定）';
+  $('r1').className = (r.fast === 1 || r.fast === 0) ? 'rec1' : '';
+  $('r2').className = (r.fast === 2 || r.fast === 0) ? 'rec2' : '';
+
+  const v = $('verdict');
+  if (r.fast === 0) {
+    v.innerHTML = 'k = ' + k.toFixed(3) + '：两条路线的预计用时几乎相同（约 ' + r.t2.toFixed(0) + ' 秒）——正处在翻转阈值 k* ≈ 1.285 附近。';
+    $('hint').textContent = 'k ≈ k*：两条路线用时相等，是翻转临界点。';
+  } else if (r.fast === 2) {
+    const save = r.t1 - r.t2;
+    v.innerHTML = 'k = ' + k.toFixed(3) + '：路线 1 预计 <b>' + r.t1.toFixed(1) + ' 秒</b>，路线 2 为 <b>458 秒</b> → 推荐 <span class="tag t2">路线 2</span>，多走 54 米，省 <b>' + save.toFixed(1) + ' 秒</b>。';
+    $('hint').textContent = 'k > k* ≈ 1.285：绕行（路线 2）更快。';
+  } else {
+    const save = r.t2 - r.t1;
+    v.innerHTML = 'k = ' + k.toFixed(3) + '：路线 1 预计 <b>' + r.t1.toFixed(1) + ' 秒</b>，路线 2 为 <b>458 秒</b> → 推荐 <span class="tag t1">路线 1</span>，省 <b>' + save.toFixed(1) + ' 秒</b>。';
+    $('hint').textContent = 'k < k* ≈ 1.285：短路线（路线 1）更快。';
+  }
+  draw(k, r.fast);
+}
+
+document.querySelectorAll('button[data-k]').forEach(function (b) {
+  b.addEventListener('click', function () {
+    slider.value = b.dataset.k;
+    render();
+  });
+});
+slider.addEventListener('input', render);
+
+try {
+  const q = new URLSearchParams(location.search);
+  if (q.has('k')) {
+    const kv = Number(q.get('k'));
+    if (isFinite(kv)) slider.value = String(Math.min(1.6, Math.max(1, kv)));
+  }
+} catch (e) {}
+
+if (window.ResizeObserver) {
+  new ResizeObserver(function () {
+    const r = compute(Number(slider.value));
+    draw(Number(slider.value), r.fast);
+  }).observe(cv);
+}
+render();
+</script>
+</body>
+</html>
